@@ -150,6 +150,10 @@
     <ul>
       <li><b>⬇ on any photo</b> — saves that single JPEG to your phone. Always works,
       including fully offline.</li>
+      <li><b>↗ on any photo</b>, or <b>Share…</b> for everything shown — opens your phone's
+      normal share sheet, so you can send photos straight to <b>Nextcloud/Teddy</b>, Google
+      Drive, Files, email or a text. Tap <b>Select</b> first to pick just the ones you want,
+      then <b>Share selected</b>.</li>
       <li><b>Download Photos (ZIP)</b> — bundles every photo for the site selected in the
       filter (or all sites) into one ZIP. Needs an internet connection the <b>first</b> time
       you use it (it fetches the zip library); after that it works offline too.</li>
@@ -202,12 +206,16 @@
   </div>
 
   <div class="callout">
-    <h3>🧪 This is a beta — what to test this round (v0.12.0)</h3>
+    <h3>🧪 This is a beta — what to test this round (v0.13.0)</h3>
     <ul style="margin:4px 0">
-      <li><b>First: pull-to-refresh</b> on signal so you're on <b>v0.12.0-beta</b>
+      <li><b>First: pull-to-refresh</b> on signal so you're on <b>v0.13.0-beta</b>
       (version shows on the start screen), then <b>Add to Home Screen / Install</b>.</li>
       <li><b>Offline test (the big one):</b> after installing, turn on airplane mode and
       open Ghostframe from the home-screen icon — it should launch and work with no signal.</li>
+      <li><b>Swift crew — upload to Teddy:</b> connect Tailscale, then in the Gallery tap
+      <b>↗</b> on a photo (or <b>Select</b> → <b>Share selected</b>) and pick the
+      <b>Nextcloud</b> app to send it to Teddy. Tell me if Nextcloud doesn't show up in the
+      share sheet.</li>
       <li><b>Selective export:</b> in the Gallery tap <b>Select</b>, tap a few photos, then
       <b>ZIP selected</b>. Also try <b>⬇</b> on a single photo. Filenames should look like
       <span class="k">Site_PS-01_date_time.jpg</span>.</li>
@@ -220,7 +228,7 @@
   </div>
 
   <footer>
-    Ghostframe <b>v0.12.0-beta</b> · installable offline web app · data stored locally on device
+    Ghostframe <b>v0.13.0-beta</b> · installable offline web app · data stored locally on device
     (localStorage + IndexedDB) · <a href="./">open the app</a>
   </footer>
 </div>

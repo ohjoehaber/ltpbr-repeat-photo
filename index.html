@@ -180,7 +180,9 @@
     background:rgba(0,0,0,.6);color:var(--bad);font-weight:900;line-height:1}
   .ph .save{position:absolute;top:92px;right:4px;width:22px;height:22px;border-radius:6px;border:none;
     background:rgba(0,0,0,.6);color:var(--accent);font-weight:900;line-height:1}
-  .grid.selmode .ph .del,.grid.selmode .ph .save{display:none}
+  .ph .shr{position:absolute;top:64px;right:4px;width:22px;height:22px;border-radius:6px;border:none;
+    background:rgba(0,0,0,.6);color:var(--target);font-weight:900;line-height:1}
+  .grid.selmode .ph .del,.grid.selmode .ph .save,.grid.selmode .ph .shr{display:none}
   .grid.selmode .ph{cursor:pointer}
   .ph.sel{outline:3px solid var(--accent);outline-offset:-3px}
   .ph.sel::after{content:"✓";position:absolute;top:4px;right:4px;width:22px;height:22px;
@@ -351,8 +353,10 @@
         <button class="btn sec" id="expCsv">Export CSV</button>
         <button class="btn sec" id="expJson">Export JSON</button>
         <button class="btn sec" id="expZip">Download Photos (ZIP)</button>
+        <button class="btn sec" id="shareBtn">Share…</button>
         <button class="btn sec" id="selMode">Select</button>
         <button class="btn" id="expZipSel" style="display:none">ZIP selected (0)</button>
+        <button class="btn" id="shareSelBtn" style="display:none">Share selected (0)</button>
         <button class="btn danger" id="wipe">Erase all</button>
       </div>
       <div id="zipMsg"></div>
@@ -374,7 +378,7 @@
 <script>
 "use strict";
 (function(){
-  const APP_VERSION='v0.12.0-beta';
+  const APP_VERSION='v0.13.0-beta';
   const FEEDBACK_TO='ohjoehaber@hotmail.com';
   // ---------------- storage ----------------
   const LS = {
@@ -779,6 +783,7 @@
 
   // ================= GALLERY =================
   async function renderGallery(){
+    $('#shareBtn').style.display=canShareFiles()?'':'none';
     const fSite=$('#galSite').value, fType=$('#galType').value;
     let list=photos.slice();
     if(fSite) list=list.filter(p=>p.siteId===fSite);
@@ -794,6 +799,7 @@
         <span class="tag ${p.type}">${p.type.toUpperCase()}</span>
         <button class="del" data-del="${p.id}">×</button>
         <button class="save" data-save="${p.id}" title="Save this photo">⬇</button>
+        <button class="shr" data-share="${p.id}" title="Share this photo">↗</button>
         <div class="cap"><b>${esc(p.stationCode||'—')}</b> · ${esc(p.siteName||'')}<br>
           ${when}<br>HDG ${p.heading==null?'--':Math.round(p.heading)+'°'} · TILT ${p.roll==null?'--':Math.round(p.roll)+'°'}<br>
           ${p.lat==null?'no GPS':p.lat.toFixed(5)+', '+p.lon.toFixed(5)}</div>
@@ -804,6 +810,10 @@
       if(!confirm('Delete this photo?')) return;
       await imgDel(b.dataset.del); photos=photos.filter(p=>p.id!==b.dataset.del); savePhotos(); renderGallery(); });
     grid.querySelectorAll('[data-save]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); savePhoto(b.dataset.save); });
+    grid.querySelectorAll('[data-share]').forEach(b=>{
+      if(!canShareFiles()){ b.style.display='none'; return; }
+      b.onclick=e=>{ e.stopPropagation(); shareIds([b.dataset.share]); };
+    });
     grid.classList.toggle('selmode',selecting);
     if(selecting){
       grid.querySelectorAll('.ph').forEach(el=>{
@@ -917,11 +927,55 @@
   function exportZipSel(){
     zipPhotos(photos.filter(p=>selIds.has(p.id)),'ltpbr_selected_'+stamp()+'.zip',$('#expZipSel'));
   }
+  // ---------------- share (OS share sheet) ----------------
+  // NOTE: navigator.share() must be invoked synchronously inside the tap handler or
+  // iOS Safari rejects it ("user gesture required"). So we build the File list from the
+  // data URLs already loaded into the gallery <img> tags rather than awaiting IndexedDB.
+  let _canShare=null;
+  function canShareFiles(){
+    if(_canShare===null){
+      try{
+        _canShare=!!(navigator.canShare && navigator.share &&
+          navigator.canShare({files:[new File([new Blob(['x'])],'t.jpg',{type:'image/jpeg'})]}));
+      }catch(e){ _canShare=false; }   // some browsers throw rather than return false
+    }
+    return _canShare;
+  }
+  function filesForIds(ids){
+    const grid=$('#galGrid'), used=new Set(), files=[]; let missing=0;
+    for(const id of ids){
+      const p=photos.find(x=>x.id===id);
+      const img=grid.querySelector('.ph[data-id="'+id+'"] img');
+      const src=img&&img.src;
+      if(!p||!src||src.slice(0,5)!=='data:'){ missing++; continue; }
+      files.push(new File([dataUrlToBlob(src)], uniqueName(used,photoFilename(p)), {type:'image/jpeg'}));
+    }
+    return {files,missing};
+  }
+  function shareIds(ids){
+    if(!ids.length){ toast('No photos to share',true); return; }
+    if(!canShareFiles()){
+      $('#zipMsg').textContent='This browser can’t share files directly. Use the ⬇ button on a photo (or Download Photos ZIP), then upload from your Files/Photos app.';
+      $('#zipMsg').style.display='block'; return;
+    }
+    const {files,missing}=filesForIds(ids);
+    if(!files.length){ toast('Photos still loading — try again',true); return; }
+    navigator.share({ files, title:'Ghostframe photos',
+      text:files.length===1?files[0].name:files.length+' Ghostframe photos' })
+      .then(()=>{ if(missing) toast(missing+' photo(s) not loaded — skipped',true); })
+      .catch(err=>{ if(err && err.name!=='AbortError') toast('Share failed: '+(err.message||err.name),true); });
+  }
+  function visibleGalleryIds(){
+    return Array.from($('#galGrid').querySelectorAll('.ph')).map(el=>el.dataset.id);
+  }
+
   // ---------------- gallery selection mode ----------------
   let selecting=false; const selIds=new Set();
   function updateSelUI(){
     $('#expZipSel').style.display=selecting?'':'none';
     $('#expZipSel').textContent='ZIP selected ('+selIds.size+')';
+    $('#shareSelBtn').style.display=(selecting&&canShareFiles())?'':'none';
+    $('#shareSelBtn').textContent='Share selected ('+selIds.size+')';
     $('#selMode').textContent=selecting?'Done':'Select';
   }
   function toggleSelectMode(){
@@ -1001,6 +1055,8 @@
   $('#expZip').addEventListener('click', exportZip);
   $('#selMode').addEventListener('click', toggleSelectMode);
   $('#expZipSel').addEventListener('click', exportZipSel);
+  $('#shareBtn').addEventListener('click', ()=>shareIds(visibleGalleryIds()));
+  $('#shareSelBtn').addEventListener('click', ()=>shareIds(Array.from(selIds)));
   $('#expJson').addEventListener('click', exportJson);
   $('#wipe').addEventListener('click', wipeAll);
 
