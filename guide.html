@@ -116,6 +116,12 @@
       <li>No setup needed. Frame with the <b>rule-of-thirds grid</b>, keep the
       <b>level bar green</b> (within ~5° — no sideways tilt), and tap
       <b>Capture BASELINE</b>.</li>
+      <li><b>What you see is what you get.</b> The live view is the exact frame that gets
+      saved — nothing outside it is captured. It defaults to <b>4:3</b>, which uses the
+      phone's full sensor (16:9 crops the top and bottom away). Tap the
+      <span class="k">4:3</span> chip at the bottom-left to switch to <b>3:2</b> or
+      <b>16:9</b>; the ratio is saved with every photo, and a repeat automatically switches
+      to match its baseline.</li>
       <li>Ghostframe creates the station for you — auto-code (<code>PS-01</code>,
       <code>PS-02</code>…), your <b>compass heading</b> saved as the target, your
       <b>GPS fix</b> saved as its location (the header confirms, e.g.
@@ -197,6 +203,7 @@
     <tr><td><span class="pill b">Capture BASELINE</span></td><td>First reference shot for a station.</td></tr>
     <tr><td><span class="pill g">Capture REPEAT</span></td><td>Matched re-shot on later visits.</td></tr>
     <tr><td class="mono">GHOST slider</td><td>Fades the saved baseline over the live view to align framing.</td></tr>
+    <tr><td class="mono">4:3 chip</td><td>Capture aspect ratio — tap to cycle 4:3 → 3:2 → 16:9. The frame on screen is exactly what's saved.</td></tr>
   </table>
 
   <div class="callout">
@@ -206,19 +213,21 @@
   </div>
 
   <div class="callout">
-    <h3>🧪 This is a beta — what to test this round (v0.13.0)</h3>
+    <h3>🧪 This is a beta — what to test this round (v0.14.0)</h3>
     <ul style="margin:4px 0">
-      <li><b>First: pull-to-refresh</b> on signal so you're on <b>v0.13.0-beta</b>
+      <li><b>First: pull-to-refresh</b> on signal so you're on <b>v0.14.0-beta</b>
       (version shows on the start screen), then <b>Add to Home Screen / Install</b>.</li>
+      <li><b>New — wider shots (Ben's request):</b> the camera now captures <b>4:3</b> by
+      default, so more of the scene fits top-to-bottom. Shoot a test and check the saved
+      photo matches what the viewfinder showed. Tap the <span class="k">4:3</span> chip
+      (bottom-left) to try <b>3:2</b> and <b>16:9</b>. Then load an old baseline as a ghost —
+      the app should switch itself to that photo's ratio.</li>
       <li><b>Offline test (the big one):</b> after installing, turn on airplane mode and
       open Ghostframe from the home-screen icon — it should launch and work with no signal.</li>
       <li><b>Swift crew — upload to Teddy:</b> connect Tailscale, then in the Gallery tap
       <b>↗</b> on a photo (or <b>Select</b> → <b>Share selected</b>) and pick the
       <b>Nextcloud</b> app to send it to Teddy. Tell me if Nextcloud doesn't show up in the
       share sheet.</li>
-      <li><b>Selective export:</b> in the Gallery tap <b>Select</b>, tap a few photos, then
-      <b>ZIP selected</b>. Also try <b>⬇</b> on a single photo. Filenames should look like
-      <span class="k">Site_PS-01_date_time.jpg</span>.</li>
       <li><b>Android users (still open):</b> check the heading locks to true north — no
       <span class="k">rel</span> tag next to HDG.</li>
     </ul>
@@ -228,7 +237,7 @@
   </div>
 
   <footer>
-    Ghostframe <b>v0.13.0-beta</b> · installable offline web app · data stored locally on device
+    Ghostframe <b>v0.14.0-beta</b> · installable offline web app · data stored locally on device
     (localStorage + IndexedDB) · <a href="./">open the app</a>
   </footer>
 </div>

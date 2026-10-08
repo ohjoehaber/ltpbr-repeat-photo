@@ -49,7 +49,11 @@
 
   /* ---------- CAMERA ---------- */
   #view-camera{background:#000}
-  .viewfinder{position:relative;flex:1;overflow:hidden;background:#000}
+  .viewfinder{position:relative;flex:1;overflow:hidden;background:#000;
+    display:flex;align-items:center;justify-content:center}
+  /* .frame is the exact capture rectangle: live video, ghost and framing aids all live
+     inside it, so what's on screen is precisely what gets saved (WYSIWYG). */
+  .frame{position:relative;overflow:hidden;background:#000;flex:0 0 auto}
   #video{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;background:#000}
   #ghost{position:absolute;inset:0;width:100%;height:100%;object-fit:cover;opacity:0;pointer-events:none;
     mix-blend-mode:normal}
@@ -78,6 +82,11 @@
   .level.ok .bub{background:var(--accent)}
   .level .mid{position:absolute;left:50%;top:2px;bottom:2px;width:1px;background:rgba(255,255,255,.3)}
   /* compass calibration hint */
+  /* aspect-ratio chip (tap to cycle 4:3 → 3:2 → 16:9) */
+  .ratiochip{position:absolute;left:10px;bottom:96px;z-index:3;border:1px solid var(--line);
+    background:rgba(0,0,0,.55);color:var(--fg);font:800 12px var(--mono);letter-spacing:.3px;
+    padding:4px 9px;border-radius:9px;backdrop-filter:blur(2px)}
+  .ratiochip:active{background:var(--accent);color:#04150c}
   .calibhint{position:absolute;left:8px;right:8px;bottom:8px;display:none;align-items:center;gap:9px;
     background:rgba(42,28,0,.93);border:1px solid var(--warn);border-radius:10px;padding:8px 10px;
     pointer-events:auto;z-index:4;backdrop-filter:blur(2px)}
@@ -225,11 +234,14 @@
   <!-- ============ CAMERA ============ -->
   <section class="view active" id="view-camera">
     <div class="viewfinder" id="viewfinder">
-      <video id="video" playsinline autoplay muted></video>
-      <img id="ghost" alt="">
-      <div class="overlay thirds"></div>
-      <div class="overlay"><div class="center-x"></div></div>
-      <div class="horizon" id="horizon"></div>
+      <div class="frame" id="frame">
+        <video id="video" playsinline autoplay muted></video>
+        <img id="ghost" alt="">
+        <div class="overlay thirds"></div>
+        <div class="overlay"><div class="center-x"></div></div>
+        <div class="horizon" id="horizon"></div>
+      </div>
+      <button class="ratiochip" id="ratioChip" title="Tap to change aspect ratio">4:3</button>
       <div class="rose" id="rose">
         <div class="dial" id="roseDial">
           <span class="lbl n">N</span><span class="lbl e">E</span>
@@ -378,7 +390,7 @@
 <script>
 "use strict";
 (function(){
-  const APP_VERSION='v0.13.0-beta';
+  const APP_VERSION='v0.14.0-beta';
   const FEEDBACK_TO='ohjoehaber@hotmail.com';
   // ---------------- storage ----------------
   const LS = {
@@ -440,10 +452,13 @@
   let stream=null;
   async function startCamera(){
     try{
+      // Ask for 4:3 — phone sensors are natively 4:3, so 16:9 is a crop that throws away
+      // vertical field of view. 3:2 / 16:9 are produced by center-cropping at capture.
       stream=await navigator.mediaDevices.getUserMedia({
-        video:{ facingMode:{ideal:'environment'}, width:{ideal:1920}, height:{ideal:1080} }, audio:false });
+        video:{ facingMode:{ideal:'environment'}, aspectRatio:{ideal:4/3},
+                width:{ideal:2048}, height:{ideal:1536} }, audio:false });
       const v=$('#video'); v.srcObject=stream; await v.play().catch(()=>{});
-      state.hasCam=true; setPill('cam',true);
+      state.hasCam=true; setPill('cam',true); layoutFrame();
     }catch(e){ state.hasCam=false; setPill('cam',false,true);
       gateErr('Camera blocked: '+(e.message||e.name)+'. Check the site is HTTPS and camera permission is allowed.'); }
   }
@@ -607,14 +622,18 @@
     }
     const v=$('#video');
     if(!v.videoWidth){ toast('Camera not ready',true); return; }
-    const c=$('#capCanvas'); c.width=v.videoWidth; c.height=v.videoHeight;
-    c.getContext('2d').drawImage(v,0,0,c.width,c.height);
+    // Center-crop the stream to the chosen ratio — the same crop object-fit:cover shows
+    // on screen, so the saved file matches the viewfinder exactly.
+    const crop=cropRect(v.videoWidth,v.videoHeight,settings.aspect);
+    const c=$('#capCanvas'); c.width=crop.w; c.height=crop.h;
+    c.getContext('2d').drawImage(v,crop.x,crop.y,crop.w,crop.h,0,0,crop.w,crop.h);
     let dataURL; try{ dataURL=c.toDataURL('image/jpeg',0.85); }catch(e){ toast('Capture failed',true); return; }
     const id=uid();
     const st=stationById(settings.currentStation), site=siteById(settings.currentSite);
     const meta={ id, type, siteId:settings.currentSite, stationId:settings.currentStation,
       siteName:site?site.name:'', stationCode:st?st.code:'',
       timestamp:new Date().toISOString(),
+      aspect:settings.aspect, imgWidth:crop.w, imgHeight:crop.h,
       lat:state.lat, lon:state.lon, accuracy:state.acc,
       heading:state.heading==null?null:+state.heading.toFixed(1), headingSource:state.headingSrc,
       targetHeading: (st&&st.targetHeading!==''&&st.targetHeading!=null)?+st.targetHeading:null,
@@ -642,11 +661,46 @@
     if(!base){ toast('No baseline for this station',true); return; }
     const data=await imgGet(base.id);
     if(!data){ toast('Baseline image missing',true); return; }
+    // A repeat must be framed at the baseline's ratio or the ghost can't line up.
+    // Photos from before v0.14 were full 16:9 streams.
+    const want=base.aspect||'16:9';
+    if(want!==settings.aspect){ setAspect(want,true); toast('Ghost loaded — matched '+want); }
+    else toast('Ghost loaded');
     const g=$('#ghost'); g.src=data;
     if(+$('#ghostSlider').value===0){ $('#ghostSlider').value=45; setGhost(45); }
-    toast('Ghost loaded');
   }
   function setGhost(v){ $('#ghost').style.opacity=(v/100).toString(); settings.ghost=+v; saveSettings(); }
+
+  // ---------------- aspect ratio / capture frame ----------------
+  const RATIOS={'4:3':[4,3],'3:2':[3,2],'16:9':[16,9]};
+  const RATIO_ORDER=['4:3','3:2','16:9'];
+  // Largest centered rect of the given ratio that fits inside w×h; ratio follows the
+  // stream's orientation (portrait streams get 3:4 etc.).
+  function cropRect(w,h,aspect){
+    const r=RATIOS[aspect]||RATIOS['4:3'];
+    const [rw,rh]= w>=h ? r : [r[1],r[0]];
+    let cw=w, ch=Math.round(w*rh/rw);
+    if(ch>h){ ch=h; cw=Math.round(h*rw/rh); }
+    return { x:Math.round((w-cw)/2), y:Math.round((h-ch)/2), w:cw, h:ch };
+  }
+  // Size #frame to the chosen ratio, as large as fits in the viewfinder.
+  function layoutFrame(){
+    const vf=$('#viewfinder'), fr=$('#frame'), v=$('#video'); if(!vf||!fr) return;
+    const W=vf.clientWidth, H=vf.clientHeight; if(!W||!H) return;
+    const portrait = v.videoWidth&&v.videoHeight ? v.videoHeight>v.videoWidth : H>W;
+    const r=RATIOS[settings.aspect]||RATIOS['4:3'];
+    const [rw,rh]= portrait ? [r[1],r[0]] : r;
+    let fw=W, fh=Math.round(W*rh/rw);
+    if(fh>H){ fh=H; fw=Math.round(H*rw/rh); }
+    fr.style.width=fw+'px'; fr.style.height=fh+'px';
+  }
+  function setAspect(a,silent){
+    if(!RATIOS[a]) a='4:3';
+    settings.aspect=a; saveSettings();
+    $('#ratioChip').textContent=a;
+    layoutFrame();
+    if(!silent) toast('Aspect '+a);
+  }
 
   // ================= NAV =================
   function go(view){
@@ -835,7 +889,8 @@
 
   // ================= EXPORT =================
   const CSV_COLS=['id','type','siteName','stationCode','structureType','watershed','timestamp',
-    'lat','lon','accuracy','heading','headingSource','targetHeading','pitch','roll','level'];
+    'lat','lon','accuracy','heading','headingSource','targetHeading','pitch','roll','level',
+    'aspect','imgWidth','imgHeight'];
   function csvCell(v){ if(v==null) return ''; v=String(v); return /[",\n]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v; }
   function exportCsv(){
     if(!photos.length){ toast('No photos to export',true); return; }
@@ -1033,6 +1088,13 @@
   $('#capRepeat').addEventListener('click', ()=>capture('repeat'));
   $('#ghostSlider').addEventListener('input', e=>setGhost(e.target.value));
   $('#ghostLoad').addEventListener('click', ()=>loadGhostForStation(settings.currentStation));
+  $('#ratioChip').addEventListener('click', ()=>{
+    const i=RATIO_ORDER.indexOf(settings.aspect); setAspect(RATIO_ORDER[(i+1)%RATIO_ORDER.length]); });
+  // keep the capture frame sized to the viewfinder and the stream's orientation
+  window.addEventListener('resize', layoutFrame);
+  window.addEventListener('orientationchange', ()=>setTimeout(layoutFrame,150));
+  $('#video').addEventListener('loadedmetadata', layoutFrame);
+  $('#video').addEventListener('resize', layoutFrame);   // fires when videoWidth/Height change (rotation)
   $('#ghostClear').addEventListener('click', ()=>{ $('#ghost').src=''; $('#ghost').style.opacity=0;
     $('#ghostSlider').value=0; settings.ghost=0; saveSettings(); });
   $('#quickSite').addEventListener('change', e=>{ settings.currentSite=e.target.value; settings.currentStation=null;
@@ -1079,6 +1141,9 @@
   $('#beta').title='Ghostframe '+APP_VERSION;
   refreshSelectors();
   $('#ghostSlider').value=settings.ghost||0;
+  if(!RATIOS[settings.aspect]) settings.aspect='4:3';   // default / migrate older settings
+  $('#ratioChip').textContent=settings.aspect;
+  layoutFrame();
   updateReadouts();
   window.addEventListener('beforeunload', ()=>{ if(stream) stream.getTracks().forEach(t=>t.stop()); });
 })();

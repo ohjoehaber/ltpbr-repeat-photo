@@ -4,7 +4,7 @@
    apply on the next launch/reload. */
 'use strict';
 
-const CACHE = 'ghostframe-v0.13.0';
+const CACHE = 'ghostframe-v0.14.0';
 const SHELL = ['./', 'index.html', 'guide.html', 'manifest.json', 'qr.svg',
   'icon-192.png', 'icon-512.png', 'icon-180.png'];
 
